@@ -1,26 +1,39 @@
 const main = (config) => {
-  // 留空时自动识别。也可以填入订阅中代理组的准确名称，例如「🚀 节点选择」。
-  const preferredProxy = "";
+  const oldGroups = new Set((config["proxy-groups"] || []).map((group) => group.name));
+  const nodeNames = new Set((config.proxies || []).map((proxy) => proxy.name));
+  const proxyPolicy = "节点选择";
+  // 代理组名和节点名共用命名空间。
+  let selectorName = proxyPolicy;
+  for (let suffix = 2; nodeNames.has(selectorName); suffix++) {
+    selectorName = `${proxyPolicy} ${suffix}`;
+  }
+  config["proxy-groups"] = [{ name: selectorName, type: "select", "include-all": true }];
+
+  const targetAtEnd = new Set([
+    "NOT", "OR", "AND", "DOMAIN-REGEX", "PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX",
+  ]);
+  const updateRule = (rule) => {
+    const fields = rule.split(",");
+    const type = fields[0].trim().toUpperCase();
+    // SUB-RULE 的目标是子规则集名称。
+    if (type === "SUB-RULE") return rule;
+    const targetIndex = type === "MATCH" ? 1 : targetAtEnd.has(type) ? fields.length - 1 : 2;
+    if (targetIndex >= fields.length || !oldGroups.has(fields[targetIndex].trim())) return rule;
+    fields[targetIndex] = selectorName;
+    return fields.join(",");
+  };
   const existingRules = Array.isArray(config.rules) ? config.rules : [];
-  const groups = (config["proxy-groups"] || []).map((group) => group.name);
-  const nodes = (config.proxies || []).map((proxy) => proxy.name);
-  const policies = new Set([...groups, ...nodes].filter((name) => typeof name === "string"));
   const fallbackIndex = existingRules.findIndex((rule) => /^\s*MATCH\s*,/i.test(rule));
-  const originalFallback = fallbackIndex < 0 ? "" : existingRules[fallbackIndex].split(",")[1].trim();
-
-  const proxyPolicy = preferredProxy || [
-    originalFallback,
-    "PROXY",
-    ...groups.filter((name) => /节点选择|代理选择|默认代理|手动切换|^(Proxy|Select)$/i.test(name)),
-    ...(groups.length === 1 ? groups : []),
-    ...(nodes.length === 1 ? nodes : []),
-  ].find((name) => policies.has(name));
-
-  if (!policies.has(proxyPolicy)) {
-    throw new Error("无法确定代理组。请编辑脚本顶部的 preferredProxy，填入订阅中代理组的准确名称。");
+  for (const [name, rules] of Object.entries(config["sub-rules"] || {})) {
+    config["sub-rules"][name] = rules.map(updateRule);
   }
 
   const providers = { ...config["rule-providers"] };
+  for (const [name, provider] of Object.entries(providers)) {
+    if (oldGroups.has(provider.proxy)) {
+      providers[name] = { ...provider, proxy: selectorName };
+    }
+  }
   const baseUrl = "https://raw.githubusercontent.com/qianye9998/clash-rules-simple/refs/heads/main/rules";
   for (const category of ["reject", "proxy", "direct"]) {
     providers[`nfgood-${category}`] = {
@@ -46,11 +59,12 @@ const main = (config) => {
     "IP-CIDR6,fc00::/7,DIRECT,no-resolve",
     "IP-CIDR6,fe80::/10,DIRECT,no-resolve",
     "RULE-SET,nfgood-reject,REJECT",
-    `RULE-SET,nfgood-proxy,${proxyPolicy}`,
+    `RULE-SET,nfgood-proxy,${selectorName}`,
     "RULE-SET,nfgood-direct,DIRECT",
   ];
   const inheritedRules = (fallbackIndex < 0 ? existingRules : existingRules.slice(0, fallbackIndex))
-    .filter((rule) => !/^\s*RULE-SET\s*,\s*nfgood-(?:reject|proxy|direct)\s*,/i.test(rule));
-  config.rules = [...new Set([...priorityRules, ...inheritedRules]), `MATCH,${proxyPolicy}`];
+    .filter((rule) => !/^\s*RULE-SET\s*,\s*nfgood-(?:reject|proxy|direct)\s*,/i.test(rule))
+    .map(updateRule);
+  config.rules = [...new Set([...priorityRules, ...inheritedRules]), `MATCH,${selectorName}`];
   return config;
 };
