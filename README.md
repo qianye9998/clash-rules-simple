@@ -15,6 +15,12 @@
 
 匹配顺序为 **基础局域网直连 → 拦截 → 代理 → 直连 → 默认代理**。例如域名同时出现在直连与代理文件中时走代理，匹配广告规则时优先拦截。每个文件独立去重，跨文件重叠留给客户端按顺序处理。启用 DNS 解析时，国内与 Telegram 的 IP 规则也能匹配域名解析出的地址。局域网网段规则使用 `no-resolve`，请保留 `RULE-SET,direct,DIRECT` 的写法。
 
+### Bettbox 覆写脚本
+
+在 Bettbox 的脚本页面选择「从 URL 导入」或下载 `.js` 后选择「导入文件」，然后把脚本选为订阅的覆写脚本。[Bettbox 覆写脚本](https://raw.githubusercontent.com/qianye9998/clash-rules-simple/refs/heads/main/overrides/bettbox.js)
+
+脚本把局域网直连、拦截、代理、直连依次插到订阅规则前面，接着匹配订阅原有规则，最后由代理组兜底。它优先沿用订阅 `MATCH` 指向的现有组或节点，也支持识别常见的代理组名称。要指定代理组，在脚本顶部的 `preferredProxy` 填入准确名称。
+
 ### 自定义直连
 
 文件内有默认注释掉的精确域名、域名后缀、模糊匹配和 IP 网段示例。删掉示例行首的 `# `，再替换示例内容。每条规则占一行，策略由客户端的 `RULE-SET,direct,DIRECT` 指定。[在 GitHub 上编辑 `custom/direct.yaml`](https://github.com/qianye9998/clash-rules-simple/edit/main/custom/direct.yaml)
