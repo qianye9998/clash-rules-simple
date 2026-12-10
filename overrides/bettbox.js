@@ -16,9 +16,18 @@ const main = (config) => {
   ]);
   const collectDependencies = (value) => {
     if (typeof value === "string") {
-      const colonReference = /^\s*rule-set:\s*(.+)$/i.exec(value);
+      // DNS 策略可在同一个键中混用域名和 rule-set: 引用。
+      const entries = value.split(",");
+      const hasSharedPrefix = /^\s*rule-set:/i.test(entries[0]);
+      for (const entry of entries) {
+        const reference = /^\s*rule-set:\s*(.+)$/i.exec(entry);
+        if (reference) {
+          dependencies.add(reference[1].trim());
+        } else if (hasSharedPrefix && !entry.includes(":")) {
+          dependencies.add(entry.trim());
+        }
+      }
       const filterRule = /^\s*RULE-SET\s*,\s*([^,]+)/i.exec(value);
-      for (const name of colonReference?.[1].split(",") || []) dependencies.add(name.trim());
       if (filterRule) dependencies.add(filterRule[1].trim());
     } else if (value && typeof value === "object") {
       for (const [key, entry] of Object.entries(value)) {
