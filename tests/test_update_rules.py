@@ -69,8 +69,8 @@ class RuleTests(unittest.TestCase):
                 updater.download(source("domain").url)
             fetch.assert_called_once()
 
-    def test_stable_category_deduplication(self):
-        items = {category: [source("domain"), source("domain")] for category in updater.CATEGORIES}
+    def test_stable_direct_deduplication(self):
+        items = [source("domain"), source("domain")]
         data = (FIXTURES / "domain.yaml").read_text()
         reordered = "payload: ['+.qq.com', router.asus.com]"
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
@@ -82,21 +82,7 @@ class RuleTests(unittest.TestCase):
                 updater.publish(updater.collect_rules(items), directory)
             self.assertEqual(snapshot, {p.name: p.read_bytes() for p in directory.iterdir()})
             self.assertEqual(len(updater.read_output(directory / "direct.yaml")), 2)
-            self.assertEqual(snapshot["all.yaml"], snapshot["direct.yaml"])
-
-    def test_combined_provider_includes_every_category_once(self):
-        outputs = {
-            "direct": ["DOMAIN,a.test", "DOMAIN,b.test"],
-            "proxy": ["DOMAIN,b.test", "IP-CIDR,91.108.4.0/22"],
-            "reject": ["DOMAIN,c.test"],
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            updater.publish(outputs, directory)
-            self.assertEqual(
-                updater.read_output(directory / "all.yaml"),
-                ["DOMAIN,a.test", "DOMAIN,b.test", "DOMAIN,c.test", "IP-CIDR,91.108.4.0/22"],
-            )
+            self.assertEqual(set(snapshot), {"direct.yaml"})
 
     def test_custom_direct_template_and_merge(self):
         template = FIXTURES / "custom-direct.yaml"
@@ -111,14 +97,11 @@ class RuleTests(unittest.TestCase):
             self.assertIn("DOMAIN-KEYWORD,example-brand", custom_rules)
             self.assertIn("DOMAIN-WILDCARD,api-*.example.net", custom_rules)
             duplicate = "DOMAIN,portal.example.com"
-            upstream = {"direct": [duplicate], "proxy": ["DOMAIN,proxy.test"], "reject": ["DOMAIN,ads.test"]}
+            upstream = {duplicate}
             argv = ["update_rules.py", "--output-dir", str(output), "--custom-direct", str(custom)]
             with patch.object(updater, "collect_rules", return_value=upstream), patch.object(updater.sys, "argv", argv):
                 self.assertEqual(updater.main(), 0)
             self.assertEqual(updater.read_output(output / "direct.yaml"), sorted(custom_rules))
-            self.assertEqual(updater.read_output(output / "proxy.yaml"), upstream["proxy"])
-            self.assertEqual(updater.read_output(output / "reject.yaml"), upstream["reject"])
-            self.assertTrue(custom_rules.issubset(updater.read_output(output / "all.yaml")))
 
             custom.write_text("payload:\n  - DOMAIN,example.com,DIRECT\n", encoding="utf-8")
             with patch.object(updater, "collect_rules") as collect, patch.object(updater.sys, "argv", argv):
@@ -128,50 +111,42 @@ class RuleTests(unittest.TestCase):
             self.assertIn(f"{custom}: payload entry 1", errors.getvalue())
             self.assertEqual(updater.read_output(output / "direct.yaml"), sorted(custom_rules))
 
-    def test_failed_sources_leave_all_previous_outputs_untouched(self):
+    def test_failed_sources_leave_previous_direct_output_untouched(self):
         valid = "payload: [example.com]"
         failures = (URLError("offline"), "payload: []", "payload: ['*.example.com']")
         for failure in failures:
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
-                output = Path(tmp)
-                for category in updater.PROVIDERS:
-                    (output / f"{category}.yaml").write_text(f"previous {category}")
+                output = Path(tmp) / "direct.yaml"
+                output.write_text("previous direct")
                 argv = ["update_rules.py", "--output-dir", tmp]
-                responses = [valid] * 4 + ["payload: [192.168.0.0/16]"] * 2 + [valid] * 2 + ["payload: [91.108.4.0/22]", failure]
+                responses = [valid] * 4 + ["payload: [192.168.0.0/16]", failure]
                 with patch.object(updater.sys, "argv", argv), patch.object(updater, "download", side_effect=responses):
                     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                         self.assertEqual(updater.main(), 1)
-                for category in updater.PROVIDERS:
-                    self.assertEqual((output / f"{category}.yaml").read_text(), f"previous {category}")
+                self.assertEqual(output.read_text(), "previous direct")
 
     def test_validate_before_replace(self):
-        valid = ["DOMAIN,a.test"]
-        outputs = {"direct": valid, "proxy": valid, "reject": []}
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             previous = directory / "direct.yaml"
             previous.write_text("previous")
             with self.assertRaises(ValueError):
-                updater.publish(outputs, directory)
+                updater.publish([], directory)
             self.assertEqual(previous.read_text(), "previous")
             self.assertEqual(list(directory.iterdir()), [previous])
 
     def test_routing_examples(self):
         config = updater.load_yaml((updater.ROOT / "clash-example.yaml").read_text())
         providers = {
-            "direct": ["DOMAIN-SUFFIX,qq.com", "DOMAIN-SUFFIX,conflict.test", "DOMAIN-SUFFIX,ads.test"],
-            "proxy": ["DOMAIN-SUFFIX,google.com", "IP-CIDR,91.108.4.0/22", "DOMAIN-SUFFIX,conflict.test", "DOMAIN-SUFFIX,ads.test"],
-            "reject": ["DOMAIN-SUFFIX,ads.test", "IP-CIDR,192.168.0.0/16"],
+            "direct": ["DOMAIN-SUFFIX,qq.com", "IP-CIDR,192.168.0.0/16,no-resolve"],
         }
         self.assertEqual(set(config["rule-providers"]), set(providers))
+        self.assertEqual(config["rules"], ["RULE-SET,direct,DIRECT", "MATCH,PROXY"])
         cases = {
-            "ads.test": ("REJECT", "reject"),
-            "www.google.com": ("PROXY", "proxy"),
+            "ads.test": ("PROXY", "MATCH"),
+            "www.google.com": ("PROXY", "MATCH"),
             "www.qq.com": ("DIRECT", "direct"),
-            "192.168.1.1": ("DIRECT", "192.168.0.0/16"),
-            "91.108.4.1": ("PROXY", "proxy"),
-            "conflict.test": ("PROXY", "proxy"),
-            "unknown.test": ("PROXY", "MATCH"),
+            "192.168.1.1": ("DIRECT", "direct"),
         }
         for destination, expected in cases.items():
             with self.subTest(destination=destination):

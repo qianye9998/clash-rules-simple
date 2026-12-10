@@ -38,7 +38,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Run offline tests
         run: python -m unittest discover -s tests -v
-      - name: Generate and validate rules
+      - name: Generate and validate direct rules
         run: |
           python scripts/update_rules.py
           python scripts/update_rules.py --check
@@ -56,12 +56,12 @@ jobs:
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          git add -- rules/direct.yaml rules/proxy.yaml rules/reject.yaml rules/all.yaml
+          git add -- rules/direct.yaml
           if git diff --cached --quiet; then
             echo 'Rule files are unchanged.'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore(rules): update generated rule sets'
+          git commit -m 'chore(rules): update direct rules'
           git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"

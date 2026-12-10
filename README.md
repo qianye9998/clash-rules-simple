@@ -1,19 +1,12 @@
 # Clash Rules Simple
 
-从 [Loyalsoldier/clash-rules](https://github.com/Loyalsoldier/clash-rules) 的 `release` 分支拉取规则，按直连、代理和拦截合并成三个 Mihomo / Clash Meta 规则集。[GitHub Actions](https://github.com/qianye9998/clash-rules-simple/actions/workflows/update-rules.yml) 每天北京时间 08:10 检查上游，有变更时更新 `main` 分支。
+将上游规则和自定义直连条目合并为一份 Mihomo / Clash Meta 直连规则集。命中就直连，其余流量走代理。更新工作流每天北京时间 08:10 检查上游，有变更时更新 `main` 分支。[GitHub Actions](https://github.com/qianye9998/clash-rules-simple/actions/workflows/update-rules.yml)
 
 ## 拉取地址
 
-| 规则集 | 用途 | 下载地址 |
-| --- | --- | --- |
-| `direct` | 私有域名、Apple/iCloud、国内域名、局域网和国内 IP | [direct.yaml](https://raw.githubusercontent.com/qianye9998/clash-rules-simple/main/rules/direct.yaml) |
-| `proxy` | Google、其他代理域名和 Telegram IP | [proxy.yaml](https://raw.githubusercontent.com/qianye9998/clash-rules-simple/main/rules/proxy.yaml) |
-| `reject` | 广告与跟踪域名 | [reject.yaml](https://raw.githubusercontent.com/qianye9998/clash-rules-simple/main/rules/reject.yaml) |
-| `all` | 合并直连、代理、拦截条目，供同一个策略匹配 | [all.yaml](https://raw.githubusercontent.com/qianye9998/clash-rules-simple/main/rules/all.yaml) |
+`direct.yaml` 包含私有域名、Apple/iCloud、国内域名、局域网、国内 IP 和自定义直连。导入时选择 `behavior: classical` 和 `format: yaml`。[下载 direct.yaml](https://raw.githubusercontent.com/qianye9998/clash-rules-simple/refs/heads/main/rules/direct.yaml)
 
-所有规则集均使用 `behavior: classical` 和 `format: yaml`。按类别分流时，将 `rule-providers` 和 `rules` 合并到 Mihomo 配置，并将 `PROXY` 改为已有的代理策略组名称。客户端示例每 86,400 秒检查一次更新。见 [clash-example.yaml](clash-example.yaml)。
-
-匹配顺序为 **基础局域网直连 → 拦截 → 代理 → 直连 → 默认代理**。例如域名同时出现在直连与代理文件中时走代理，匹配广告规则时优先拦截。每个文件独立去重，跨文件重叠留给客户端按顺序处理。启用 DNS 解析时，国内与 Telegram 的 IP 规则也能匹配域名解析出的地址。局域网网段规则使用 `no-resolve`，请保留 `RULE-SET,direct,DIRECT` 的写法。
+将示例里的 `rule-providers` 和 `rules` 合并到 Mihomo 配置，并把 `PROXY` 改成你的代理策略组名称。[clash-example.yaml](clash-example.yaml)
 
 ### Bettbox 覆写脚本
 
@@ -30,25 +23,7 @@
 - `DOMAIN-KEYWORD,example-brand` 匹配域名中任意位置包含 `example-brand` 的网站。
 - `DOMAIN-WILDCARD,api-*.example.net` 匹配 `api-east.example.net` 等域名。`*` 匹配零个或多个字符，`?` 匹配一个字符。
 
-提交到 `main` 后，Actions 会自动合并并去重，更新 `rules/direct.yaml` 和 `rules/all.yaml`。客户端继续使用原来的拉取地址。自定义条目使用 `direct` 的分流优先级，同时命中 `reject` 或 `proxy` 时，靠前的规则优先。自定义文件和生成结果都随公开仓库发布。
-
-### 单一规则集
-
-`all.yaml` 对三类条目合并去重。Mihomo 用引用它的 `RULE-SET` 规则决定整份规则集的动作。下面的配置将所有命中连接交给 `PROXY` 策略组。
-
-```yaml
-rule-providers:
-  all:
-    type: http
-    behavior: classical
-    format: yaml
-    url: https://raw.githubusercontent.com/qianye9998/clash-rules-simple/main/rules/all.yaml
-    path: ./ruleset/simple/all.yaml
-    interval: 86400
-
-rules:
-  - RULE-SET,all,PROXY
-```
+提交到 `main` 后，Actions 会自动合并并去重，发布到 `rules/direct.yaml`。自定义文件和生成结果都随公开仓库发布。
 
 ## 更新和验证
 
@@ -70,12 +45,12 @@ python scripts/verify_mihomo.py /path/to/mihomo
 
 ## 来源和授权
 
-本仓库把上游数据转换成 `classical` 格式，并按用途去重和排序。生成器及改编的规则集合保留 [GNU GPL v3 许可文本](LICENSE)。个别数据来源同时适用原许可，以下列出直接上游及其当前生成流程引用的数据项目。
+本仓库把上游直连数据转换成 `classical` 格式，去重并排序。生成器及改编的规则集合保留 [GNU GPL v3 许可文本](LICENSE)。个别数据来源同时适用原许可。
 
 | 项目 | 本项目用到的数据 | 上游许可 |
 | --- | --- | --- |
-| [Loyalsoldier/clash-rules](https://github.com/Loyalsoldier/clash-rules) | 三个规则文件的直接上游 | [GPL-3.0](LICENSE) |
-| [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | `direct`、`proxy`、`reject` 的主要域名数据 | [GPL-3.0](https://github.com/Loyalsoldier/v2ray-rules-dat/blob/master/LICENSE) |
+| [Loyalsoldier/clash-rules](https://github.com/Loyalsoldier/clash-rules) | `release` 分支的直连规则 | [GPL-3.0](LICENSE) |
+| [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) | 直连域名数据 | [GPL-3.0](https://github.com/Loyalsoldier/v2ray-rules-dat/blob/master/LICENSE) |
 | [Loyalsoldier/domain-list-custom](https://github.com/Loyalsoldier/domain-list-custom) | Private、iCloud | [MIT](licenses/domain-list-custom-MIT.txt) |
-| [felixonmars/dnsmasq-china-list](https://github.com/felixonmars/dnsmasq-china-list) | Apple、Google | [WTFPL v2](licenses/dnsmasq-china-list.txt) |
-| [Loyalsoldier/geoip](https://github.com/Loyalsoldier/geoip) | LAN、中国大陆和 Telegram 网段 | [CC BY-SA 4.0](licenses/geoip-CC-BY-SA-4.0.txt) 与 [GPL-3.0](licenses/geoip-GPL-3.0.txt) |
+| [felixonmars/dnsmasq-china-list](https://github.com/felixonmars/dnsmasq-china-list) | Apple | [WTFPL v2](licenses/dnsmasq-china-list.txt) |
+| [Loyalsoldier/geoip](https://github.com/Loyalsoldier/geoip) | LAN、中国大陆网段 | [CC BY-SA 4.0](licenses/geoip-CC-BY-SA-4.0.txt) 与 [GPL-3.0](licenses/geoip-GPL-3.0.txt) |

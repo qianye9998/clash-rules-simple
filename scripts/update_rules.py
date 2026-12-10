@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Generate classical YAML rule sets by category and as a combined list."""
+"""Generate the classical YAML rule set for direct connections."""
 
 import argparse
 import ipaddress
 import os
 import re
-import shutil
 import sys
 import tempfile
 import time
@@ -19,8 +18,6 @@ from urllib.request import Request, urlopen
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-CATEGORIES = ("direct", "proxy", "reject")
-PROVIDERS = (*CATEGORIES, "all")
 DOMAIN = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 DOMAIN_WILDCARD = re.compile(r"[A-Za-z0-9_*?-]+(?:\.[A-Za-z0-9_*?-]+)*")
 TRANSIENT_HTTP = {408, 429, 500, 502, 503, 504}
@@ -48,30 +45,27 @@ def load_sources(path):
     if not isinstance(config, dict) or set(config) != {"outputs"}:
         raise ValueError("sources.yaml must contain an outputs mapping")
     outputs = config["outputs"]
-    if not isinstance(outputs, dict) or set(outputs) != set(CATEGORIES):
-        raise ValueError("outputs must contain direct, proxy and reject")
+    entries = outputs.get("direct") if isinstance(outputs, dict) else None
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("outputs.direct must be a nonempty source list")
 
-    sources = {}
-    for category in CATEGORIES:
-        if not isinstance(outputs[category], list) or not outputs[category]:
-            raise ValueError(f"{category}: expected a nonempty source list")
-        sources[category] = []
-        names = set()
-        for entry in outputs[category]:
-            if not isinstance(entry, dict) or set(entry) - {"name", "behavior", "url", "no-resolve"}:
-                raise ValueError(f"{category}: invalid source definition: {entry!r}")
-            name, behavior, url = (entry.get(key) for key in ("name", "behavior", "url"))
-            flag = entry.get("no-resolve", False)
-            if not isinstance(name, str) or not name.strip() or name in names:
-                raise ValueError(f"{category}: source name must be nonempty and unique: {name!r}")
-            if behavior not in ("domain", "ipcidr", "classical"):
-                raise ValueError(f"{category}/{name}: unsupported behavior {behavior!r}")
-            if not isinstance(url, str) or urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
-                raise ValueError(f"{category}/{name}: expected an HTTPS source URL")
-            if not isinstance(flag, bool) or ("no-resolve" in entry and behavior != "ipcidr"):
-                raise ValueError(f"{category}/{name}: no-resolve is a boolean for ipcidr sources only")
-            names.add(name)
-            sources[category].append(Source(name, behavior, url, flag))
+    sources = []
+    names = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) - {"name", "behavior", "url", "no-resolve"}:
+            raise ValueError(f"direct: invalid source definition: {entry!r}")
+        name, behavior, url = (entry.get(key) for key in ("name", "behavior", "url"))
+        flag = entry.get("no-resolve", False)
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise ValueError(f"direct: source name must be nonempty and unique: {name!r}")
+        if behavior not in ("domain", "ipcidr", "classical"):
+            raise ValueError(f"direct/{name}: unsupported behavior {behavior!r}")
+        if not isinstance(url, str) or urlsplit(url).scheme != "https" or not urlsplit(url).netloc:
+            raise ValueError(f"direct/{name}: expected an HTTPS source URL")
+        if not isinstance(flag, bool) or ("no-resolve" in entry and behavior != "ipcidr"):
+            raise ValueError(f"direct/{name}: no-resolve is a boolean for ipcidr sources only")
+        names.add(name)
+        sources.append(Source(name, behavior, url, flag))
     return sources
 
 
@@ -177,23 +171,19 @@ def convert_rule(item, source):
 
 
 def collect_rules(sources):
-    outputs = {}
-    for category, entries in sources.items():
-        merged = set()
-        for source in entries:
-            try:
-                payload = parse_payload(download(source.url))
-                for index, item in enumerate(payload, 1):
-                    try:
-                        merged.add(convert_rule(item, source))
-                    except ValueError as error:
-                        raise ValueError(f"payload entry {index}: {error}") from error
-            except (ValueError, OSError, HTTPException, yaml.YAMLError) as error:
-                raise ValueError(f"{category}/{source.name} ({source.url}): {error}") from error
-            print(f"{category}/{source.name}: {len(payload):,} source entries", flush=True)
-        outputs[category] = sorted(merged)
-        print(f"{category}: {len(merged):,} unique rules", flush=True)
-    return outputs
+    merged = set()
+    for source in sources:
+        try:
+            payload = parse_payload(download(source.url))
+            for index, item in enumerate(payload, 1):
+                try:
+                    merged.add(convert_rule(item, source))
+                except ValueError as error:
+                    raise ValueError(f"payload entry {index}: {error}") from error
+        except (ValueError, OSError, HTTPException, yaml.YAMLError) as error:
+            raise ValueError(f"direct/{source.name} ({source.url}): {error}") from error
+        print(f"direct/{source.name}: {len(payload):,} source entries", flush=True)
+    return merged
 
 
 def read_output(path):
@@ -205,41 +195,15 @@ def read_output(path):
     return payload
 
 
-def combined_rules(outputs):
-    return sorted({rule for category in CATEGORIES for rule in outputs[category]})
-
-
-def publish(outputs, directory):
+def publish(rules, directory):
     directory.mkdir(parents=True, exist_ok=True)
-    outputs = {**outputs, "all": combined_rules(outputs)}
-    filenames = [f"{name}.yaml" for name in PROVIDERS]
+    target = directory / "direct.yaml"
     with tempfile.TemporaryDirectory(prefix=".update-", dir=directory) as tmp:
-        staging = Path(tmp)
-        for name, filename in zip(PROVIDERS, filenames):
-            text = yaml.dump({"payload": outputs[name]}, Dumper=Dumper, allow_unicode=True)
-            path = staging / filename
-            path.write_text(text, encoding="utf-8", newline="\n")
-            read_output(path)
-
-        # Keep a backup until every replacement succeeds. Git commits the outputs together.
-        backups = {}
-        for name in filenames:
-            target = directory / name
-            if target.exists():
-                backups[name] = staging / f"{name}.bak"
-                shutil.copy2(target, backups[name])
-        replaced = []
-        try:
-            for name in filenames:
-                os.replace(staging / name, directory / name)
-                replaced.append(name)
-        except OSError:
-            for name in reversed(replaced):
-                if name in backups:
-                    os.replace(backups[name], directory / name)
-                else:
-                    (directory / name).unlink()
-            raise
+        path = Path(tmp) / target.name
+        text = yaml.dump({"payload": sorted(rules)}, Dumper=Dumper, allow_unicode=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        read_output(path)
+        os.replace(path, target)
 
 
 def main():
@@ -252,20 +216,14 @@ def main():
     try:
         custom = read_custom_direct(args.custom_direct)
         if args.check:
-            outputs = {}
-            for name in PROVIDERS:
-                path = args.output_dir / f"{name}.yaml"
-                outputs[name] = read_output(path)
-                print(f"{path.name}: {len(outputs[name]):,} valid rules")
-            if outputs["all"] != combined_rules(outputs):
-                raise ValueError("all.yaml must match the union of direct, proxy and reject")
-            if not custom.issubset(outputs["direct"]):
+            rules = read_output(args.output_dir / "direct.yaml")
+            if not custom.issubset(rules):
                 raise ValueError("direct.yaml is missing custom rules; regenerate the outputs")
+            print(f"direct.yaml: {len(rules):,} valid rules")
         else:
-            outputs = collect_rules(load_sources(args.sources))
-            outputs["direct"] = sorted(custom.union(outputs["direct"]))
-            print(f"direct/custom: {len(custom):,} custom rules; {len(outputs['direct']):,} total", flush=True)
-            publish(outputs, args.output_dir)
+            rules = collect_rules(load_sources(args.sources)) | custom
+            print(f"direct: {len(custom):,} custom rules; {len(rules):,} total", flush=True)
+            publish(rules, args.output_dir)
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"update-rules: {error}", file=sys.stderr)
         return 1

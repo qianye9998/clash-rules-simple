@@ -19,17 +19,3 @@ outputs:
     - name: cncidr
       behavior: ipcidr
       url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/cncidr.txt
-  proxy:
-    - name: google
-      behavior: domain
-      url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/google.txt
-    - name: proxy
-      behavior: domain
-      url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/proxy.txt
-    - name: telegramcidr
-      behavior: ipcidr
-      url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/telegramcidr.txt
-  reject:
-    - name: reject
-      behavior: domain
-      url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/reject.txt

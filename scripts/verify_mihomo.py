@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the example and load the generated providers with Mihomo."""
+"""Check the example and load the generated direct rules with Mihomo."""
 
 import argparse
 import http.client
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from update_rules import PROVIDERS, ROOT, read_output
+from update_rules import ROOT, read_output
 
 
 class LocalController(http.client.HTTPConnection):
@@ -50,19 +50,17 @@ def verify(binary):
         command = [str(binary), "-d", str(home), "-f", str(config_path)]
         subprocess.run([*command, "-t"], check=True, timeout=30)
 
-        expected = {}
-        for name in PROVIDERS:
-            source = ROOT / "rules" / f"{name}.yaml"
-            expected[name] = len(read_output(source))
-            target = home / "ruleset" / f"{name}.yaml"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-            config["rule-providers"][name] = {
-                "type": "file",
-                "behavior": "classical",
-                "format": "yaml",
-                "path": str(target.relative_to(home)),
-            }
+        source = ROOT / "rules" / "direct.yaml"
+        expected = {"direct": len(read_output(source))}
+        target = home / "ruleset" / "direct.yaml"
+        target.parent.mkdir()
+        shutil.copyfile(source, target)
+        config["rule-providers"]["direct"] = {
+            "type": "file",
+            "behavior": "classical",
+            "format": "yaml",
+            "path": str(target.relative_to(home)),
+        }
 
         controller = home / "controller.sock"
         config["external-controller-unix"] = str(controller)
