@@ -339,6 +339,8 @@ payload:
 - DOMAIN,musicstatus.music.apple.com
 - DOMAIN,mvod.itunes.apple.com
 - DOMAIN,myapp.itunes.apple.com
+- DOMAIN,mygcdn.mobaiemby.site
+- DOMAIN,mygcn.mobaiemby.site
 - DOMAIN,myvs.download.prss.microsoft.com
 - DOMAIN,mzstorekit.itunes.apple.com
 - DOMAIN,np-edge.itunes.apple.com
@@ -576,7 +578,6 @@ payload:
 - DOMAIN,xtratime.qcomgeo2.com
 - DOMAIN,xz.pphimalayanrt.com
 - DOMAIN-KEYWORD,cf000
-- DOMAIN-KEYWORD,emby
 - DOMAIN-KEYWORD,ycai
 - DOMAIN-SUFFIX,0.zone
 - DOMAIN-SUFFIX,00.net
@@ -111510,6 +111511,10 @@ payload:
 - IP-CIDR,183.91.56.0/24
 - IP-CIDR,183.91.61.0/24
 - IP-CIDR,183.92.0.0/14
+- IP-CIDR,185.148.13.104/32,no-resolve
+- IP-CIDR,185.148.13.13/32,no-resolve
+- IP-CIDR,185.148.13.30/32,no-resolve
+- IP-CIDR,185.148.13.76/32,no-resolve
 - IP-CIDR,185.75.173.0/24
 - IP-CIDR,185.75.174.0/24
 - IP-CIDR,188.131.128.0/17
@@ -111982,6 +111987,7 @@ payload:
 - IP-CIDR,203.95.4.0/22
 - IP-CIDR,203.99.20.0/22
 - IP-CIDR,203.99.24.0/21
+- IP-CIDR,209.33.172.84/32,no-resolve
 - IP-CIDR,210.12.0.0/16
 - IP-CIDR,210.13.0.0/17
 - IP-CIDR,210.13.192.0/19
@@ -112677,6 +112683,7 @@ payload:
 - IP-CIDR,36.51.254.0/24
 - IP-CIDR,36.56.0.0/13
 - IP-CIDR,36.96.0.0/12
+- IP-CIDR,37.123.192.219/32,no-resolve
 - IP-CIDR,39.100.0.0/14
 - IP-CIDR,39.104.0.0/14
 - IP-CIDR,39.108.0.0/16
@@ -112984,6 +112991,7 @@ payload:
 - IP-CIDR,45.126.120.0/22
 - IP-CIDR,45.127.129.0/24
 - IP-CIDR,45.127.144.0/21
+- IP-CIDR,45.143.131.228/32,no-resolve
 - IP-CIDR,45.248.109.0/24
 - IP-CIDR,45.248.110.0/24
 - IP-CIDR,45.248.8.0/22
