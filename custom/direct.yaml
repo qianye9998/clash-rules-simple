@@ -19,6 +19,20 @@ payload:
   # 匹配 IPv6 网段
   # - IP-CIDR6,2001:db8::/32,no-resolve
 
-- DOMAIN-KEYWORD,cf000
-- DOMAIN-KEYWORD,ycai
-- DOMAIN-KEYWORD,emby
+  - DOMAIN-KEYWORD,cf000
+  - DOMAIN-KEYWORD,ycai
+
+  # 三网 4837、国内中转
+  - DOMAIN,mygcdn.mobaiemby.site
+  - DOMAIN,mygcn.mobaiemby.site
+
+  # 电信移动、软银
+  - IP-CIDR,209.33.172.84/32,no-resolve
+  - IP-CIDR,45.143.131.228/32,no-resolve
+
+  # 三网 4837 IP 线路 1–5
+  - IP-CIDR,37.123.192.219/32,no-resolve
+  - IP-CIDR,185.148.13.104/32,no-resolve
+  - IP-CIDR,185.148.13.13/32,no-resolve
+  - IP-CIDR,185.148.13.76/32,no-resolve
+  - IP-CIDR,185.148.13.30/32,no-resolve
