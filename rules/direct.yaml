@@ -576,6 +576,7 @@ payload:
 - DOMAIN,xtratime.qcomgeo2.com
 - DOMAIN,xz.pphimalayanrt.com
 - DOMAIN-KEYWORD,cf000
+- DOMAIN-KEYWORD,emby
 - DOMAIN-KEYWORD,ycai
 - DOMAIN-SUFFIX,0.zone
 - DOMAIN-SUFFIX,00.net
