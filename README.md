@@ -19,7 +19,9 @@
 
 在 Bettbox 的脚本页面选择「从 URL 导入」或下载 `.js` 后选择「导入文件」，然后把脚本选为订阅的覆写脚本。[Bettbox 覆写脚本](https://raw.githubusercontent.com/qianye9998/clash-rules-simple/refs/heads/main/overrides/bettbox.js)
 
-脚本生成一个手动的「节点选择」组，汇总订阅里的独立节点和代理集合。原来指向自动选择等策略组的分流规则改为使用「节点选择」。匹配顺序为局域网直连、拦截、代理、直连、订阅已有规则，最后由「节点选择」兜底。
+脚本生成一个手动的「节点选择」组。分流规则只有两条，命中 `direct.yaml` 就直连，其余交给「节点选择」。`direct.yaml` 已包含局域网和 `custom/direct.yaml` 里的自定义条目。
+
+覆写会替换订阅原有的分流规则，包括广告拦截。订阅中被 DNS、嗅探或 TUN 引用的规则集仍用于对应功能。更新已导入的脚本后，重新应用覆写即可。
 
 ### 自定义直连
 

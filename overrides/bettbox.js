@@ -9,62 +9,45 @@ const main = (config) => {
   }
   config["proxy-groups"] = [{ name: selectorName, type: "select", "include-all": true }];
 
-  const targetAtEnd = new Set([
-    "NOT", "OR", "AND", "DOMAIN-REGEX", "PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX",
+  // DNS、嗅探和 TUN 可能引用订阅自带的规则集。
+  const dependencies = new Set([
+    ...(config.tun?.["route-address-set"] || []),
+    ...(config.tun?.["route-exclude-address-set"] || []),
   ]);
-  const updateRule = (rule) => {
-    const fields = rule.split(",");
-    const type = fields[0].trim().toUpperCase();
-    // SUB-RULE 的目标是子规则集名称。
-    if (type === "SUB-RULE") return rule;
-    const targetIndex = type === "MATCH" ? 1 : targetAtEnd.has(type) ? fields.length - 1 : 2;
-    if (targetIndex >= fields.length || !oldGroups.has(fields[targetIndex].trim())) return rule;
-    fields[targetIndex] = selectorName;
-    return fields.join(",");
-  };
-  const existingRules = Array.isArray(config.rules) ? config.rules : [];
-  const fallbackIndex = existingRules.findIndex((rule) => /^\s*MATCH\s*,/i.test(rule));
-  for (const [name, rules] of Object.entries(config["sub-rules"] || {})) {
-    config["sub-rules"][name] = rules.map(updateRule);
-  }
-
-  const providers = { ...config["rule-providers"] };
-  for (const [name, provider] of Object.entries(providers)) {
-    if (oldGroups.has(provider.proxy)) {
-      providers[name] = { ...provider, proxy: selectorName };
+  const collectDependencies = (value) => {
+    if (typeof value === "string") {
+      const colonReference = /^\s*rule-set:\s*(.+)$/i.exec(value);
+      const filterRule = /^\s*RULE-SET\s*,\s*([^,]+)/i.exec(value);
+      for (const name of colonReference?.[1].split(",") || []) dependencies.add(name.trim());
+      if (filterRule) dependencies.add(filterRule[1].trim());
+    } else if (value && typeof value === "object") {
+      for (const [key, entry] of Object.entries(value)) {
+        collectDependencies(key);
+        collectDependencies(entry);
+      }
     }
-  }
-  const baseUrl = "https://raw.githubusercontent.com/qianye9998/clash-rules-simple/refs/heads/main/rules";
-  for (const category of ["reject", "proxy", "direct"]) {
-    providers[`nfgood-${category}`] = {
-      type: "http",
-      behavior: "classical",
-      format: "yaml",
-      url: `${baseUrl}/${category}.yaml`,
-      path: `./ruleset/nfgood/${category}.yaml`,
-      interval: 86400,
-    };
-  }
-  config["rule-providers"] = providers;
+  };
+  collectDependencies(config.dns);
+  collectDependencies(config.sniffer);
 
-  const priorityRules = [
-    "DOMAIN,localhost,DIRECT",
-    "DOMAIN-SUFFIX,local,DIRECT",
-    "DOMAIN-SUFFIX,lan,DIRECT",
-    "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
-    "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
-    "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve",
-    "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
-    "IP-CIDR6,::1/128,DIRECT,no-resolve",
-    "IP-CIDR6,fc00::/7,DIRECT,no-resolve",
-    "IP-CIDR6,fe80::/10,DIRECT,no-resolve",
-    "RULE-SET,nfgood-reject,REJECT",
-    `RULE-SET,nfgood-proxy,${selectorName}`,
+  const providers = Object.fromEntries(Object.entries(config["rule-providers"] || {})
+    .filter(([name]) => dependencies.has(name))
+    .map(([name, provider]) => [name, oldGroups.has(provider.proxy)
+      ? { ...provider, proxy: selectorName }
+      : provider]));
+  providers["nfgood-direct"] = {
+    type: "http",
+    behavior: "classical",
+    format: "yaml",
+    url: "https://raw.githubusercontent.com/qianye9998/clash-rules-simple/refs/heads/main/rules/direct.yaml",
+    path: "./ruleset/nfgood/direct.yaml",
+    interval: 86400,
+  };
+  config["rule-providers"] = providers;
+  delete config["sub-rules"];
+  config.rules = [
     "RULE-SET,nfgood-direct,DIRECT",
+    `MATCH,${selectorName}`,
   ];
-  const inheritedRules = (fallbackIndex < 0 ? existingRules : existingRules.slice(0, fallbackIndex))
-    .filter((rule) => !/^\s*RULE-SET\s*,\s*nfgood-(?:reject|proxy|direct)\s*,/i.test(rule))
-    .map(updateRule);
-  config.rules = [...new Set([...priorityRules, ...inheritedRules]), `MATCH,${selectorName}`];
   return config;
 };
